@@ -1,0 +1,89 @@
+﻿<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Gatekeeper</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }
+    button { margin: 0 .4rem .4rem 0; padding: .4rem .8rem; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; font-size: 14px; }
+    td, th { border-bottom: 1px solid #ddd; padding: .35rem .5rem; text-align: left; }
+    .pill { padding: 1px 8px; border-radius: 10px; background: #eee; color: #000; }
+    .failed, .high { background: #fbb; }
+    .completed, .low { background: #bfb; }
+    .active, .waiting, .delayed, .medium { background: #ffa; }
+  </style>
+</head>
+<body>
+  <h1>Gatekeeper</h1>
+  <p>
+    Send as
+    <select id="tenant"><option>acme</option><option>globex</option></select>
+  </p>
+  <div>
+    <button data-s="normal">Normal message</button>
+    <button data-s="fraud">Fraud message</button>
+    <button data-s="injection">Prompt injection</button>
+    <button data-s="duplicate">Duplicate event</button>
+    <button data-s="crash">Crash the LLM</button>
+    <button data-s="badsig">Bad signature</button>
+  </div>
+  <p id="log">Replies: 202 queued, 200 duplicate ignored, 401 rejected.</p>
+  <p id="counts"></p>
+
+  <h3>Queue (BullMQ + Redis)</h3>
+  <table id="jobs"></table>
+
+  <h3>
+    Decisions (MySQL)
+    <select id="filter">
+      <option value="">all tenants</option><option>acme</option><option>globex</option>
+    </select>
+  </h3>
+  <table id="events"></table>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const pill = (v) => `<span class="pill ${v}">${v}</span>`;
+    // values can come from an LLM or a merchant, so escape before showing
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    async function refresh() {
+      const q = await (await fetch("/api/jobs")).json();
+      $("counts").textContent = Object.entries(q.counts).map(([k, v]) => `${k}: ${v}`).join("  |  ");
+      $("jobs").innerHTML =
+        "<tr><th>Job</th><th>Tenant</th><th>Type</th><th>State</th><th>Tries</th><th>Error</th><th></th></tr>" +
+        q.jobs.map((j) => `<tr><td>${esc(j.id)}</td><td>${esc(j.tenant)}</td><td>${esc(j.type)}</td>
+          <td>${pill(j.state)}</td><td>${j.attempts}</td><td>${esc(j.error)}</td>
+          <td>${j.state === "failed" ? `<button onclick="retry('${esc(j.id)}')">Retry</button>` : ""}</td></tr>`).join("");
+
+      const ev = await (await fetch("/api/events?tenant=" + $("filter").value)).json();
+      $("events").innerHTML =
+        "<tr><th>Tenant</th><th>Event</th><th>Type</th><th>Risk</th><th>Action</th><th>Reason</th></tr>" +
+        ev.map((e) => `<tr><td>${esc(e.tenant_id)}</td><td>${esc(e.event_id)}</td><td>${esc(e.type)}</td>
+          <td>${pill(e.risk)}</td><td>${esc(e.action)}</td><td>${esc(e.reason)}</td></tr>`).join("");
+    }
+
+    async function retry(id) {
+      await fetch("/api/retry/" + id, { method: "POST" });
+      refresh();
+    }
+
+    document.querySelectorAll("[data-s]").forEach((b) => {
+      b.onclick = async () => {
+        const r = await fetch("/api/test", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tenant: $("tenant").value, scenario: b.dataset.s })
+        });
+        $("log").textContent = `${b.dataset.s}: webhook replied ${(await r.json()).status.join(", ")}`;
+        refresh();
+      };
+    });
+
+    $("filter").onchange = refresh;
+    setInterval(() => refresh().catch(() => {}), 2000); // poll every 2 seconds
+    refresh();
+  </script>
+</body>
+</html>

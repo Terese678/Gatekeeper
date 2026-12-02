@@ -1,0 +1,24 @@
+{
+  "name": "Gatekeeper",
+  "version": "1.0.0",
+  "description": "",
+  "main": "classify.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js",
+    "server": "node server.js",
+    "worker": "node worker.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "bullmq": "^6.7.10",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "ioredis": "^6.1.0",
+    "mysql2": "^3.26.0",
+    "zod": "^4.6.7"
+  }
+}
