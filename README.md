@@ -2,8 +2,6 @@
 
 Webhook-driven risk triage for e-commerce events. A merchant's store sends signed events (chargebacks, refund spikes, support messages). Gatekeeper verifies them, queues them, has an LLM classify the risk under fixed rules, auto-closes low-risk events, sends the rest to human review, and logs every decision.
 
-![Gatekeeper dashboard](screenshot.png)
-
 ## How it works
 
 ```
